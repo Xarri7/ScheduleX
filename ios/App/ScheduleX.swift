@@ -27,6 +27,9 @@ struct Dashboard: View {
     @State private var editing: Session?
     @State private var adding = false
     @State private var importing = false
+    @State private var pdf = false
+    @State private var readingPDF = false
+    @State private var draft: CollegeDraft?
     @State private var exporting = false
     @State private var file: JSONFile?
     @State private var pending: Backup?
@@ -61,9 +64,21 @@ struct Dashboard: View {
         }
         .sheet(item: $editing) { pair in LessonEditor(library: $library, original: pair, date: date) }
         .sheet(isPresented: $adding) { LessonEditor(library: $library, original: nil, date: date) }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            do { read(try result.get()) } catch { self.error = error.localizedDescription }
+        .sheet(item: $draft) { document in
+            PDFReview(document: document, library: $library) { monday in
+                date = monday
+                followToday = false
+                tab = 0
+            }
         }
+        .fileImporter(isPresented: $importing, allowedContentTypes: pdf ? [.pdf] : [.json]) { result in
+            do {
+                let url = try result.get()
+                if pdf { readPDF(url) } else { read(url) }
+            } catch { self.error = error.localizedDescription }
+        }
+        .onOpenURL { url in if url.isFileURL && url.pathExtension.lowercased() == "pdf" { readPDF(url) } }
+        .overlay { if readingPDF { ProgressView("Читаю таблицу…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22)) } }
         .fileExporter(isPresented: $exporting, document: file, contentType: .json, defaultFilename: "ScheduleX") {
             if case .failure(let failure) = $0 { error = failure.localizedDescription }
         }
@@ -85,6 +100,25 @@ struct Dashboard: View {
         .alert("ScheduleX", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Закрыть") {}
         } message: { Text(error ?? "") }
+    }
+
+    private func readPDF(_ url: URL) {
+        guard !readingPDF, draft == nil else { return }
+        readingPDF = true
+        Task {
+            defer { readingPDF = false }
+            do {
+                draft = try await Task.detached(priority: .userInitiated) {
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let file = try FileHandle(forReadingFrom: url)
+                    defer { try? file.close() }
+                    guard try file.seekToEnd() <= 20_000_000 else { throw PDFIssue("Размер PDF больше 20 МБ.") }
+                    try file.seek(toOffset: 0)
+                    return try CollegePDF.read(file.readToEnd() ?? Data())
+                }.value
+            } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func read(_ url: URL) {
@@ -230,7 +264,8 @@ struct Dashboard: View {
             }
             Toggle("Инвертировать чётность недель", isOn: $library.backup.flipped)
             Section {
-                Button("Импортировать JSON") { importing = true }
+                Button("Импортировать PDF") { pdf = true; importing = true }.disabled(readingPDF)
+                Button("Импортировать JSON") { pdf = false; importing = true }
                 Button("Экспортировать JSON") {
                     do { file = try JSONFile(library.backup); exporting = true }
                     catch { self.error = error.localizedDescription }

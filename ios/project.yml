@@ -26,6 +26,12 @@ targets:
       path: Config/App.plist
       properties:
         CFBundleDisplayName: ScheduleX
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: College timetable
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+        LSSupportsOpeningDocumentsInPlace: true
         ScheduleGroup: group.$(BASE_ID)
         UILaunchScreen: {}
         UIApplicationSceneManifest:

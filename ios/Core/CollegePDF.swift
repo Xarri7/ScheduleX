@@ -26,7 +26,17 @@ enum CollegePDF {
             }
             pages.append(grid)
         }
-        return try CollegeTable.parse(pages)
+        do { return try CollegeTable.parse(pages) }
+        catch {
+            #if SWIFT_PACKAGE
+            for p in pages {
+                print("GRID", p.glyphs.count, p.lines.count, CollegeTable.cluster(p.columns).prefix(25))
+                print("LINES", CollegeTable.cluster(p.lines.map(\.y)).prefix(18))
+                print("TEXT", p.glyphs.sorted { $0.y < $1.y }.prefix(12))
+            }
+            #endif
+            throw error
+        }
     }
 
     // Quartz draws into a bottom-up bitmap. Detect uninterrupted dark edges
