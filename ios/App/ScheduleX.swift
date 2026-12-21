@@ -45,6 +45,8 @@ struct Dashboard: View {
             NavigationStack { profiles }.tabItem { Label("Профиль", systemImage: "person.2") }.tag(1)
             NavigationStack { PlanView(library: $library).id(library.profile) }
                 .tabItem { Label("Семестр", systemImage: "chart.bar") }.tag(2)
+            NavigationStack { Studio(library: $library) }
+                .tabItem { Label("Виджеты", systemImage: "square.grid.2x2") }.tag(4)
             NavigationStack { settings }.tabItem { Label("Ещё", systemImage: "slider.horizontal.3") }.tag(3)
         }
         .disabled(!loaded)

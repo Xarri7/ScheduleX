@@ -15,13 +15,16 @@ enum CollegePDF {
                 else { throw PDFIssue("Нужна страница без поворота с текстовым слоем.") }
                 let box = ref.getBoxRect(.mediaBox)
                 var grid = try borders(ref, box)
-                for i in 0..<min(text.length, page.numberOfCharacters) {
-                    let c = text.substring(with: NSRange(location: i, length: 1))
-                    if c == "\n" || c == "\r" { continue }
-                    let b = page.characterBounds(at: i)
+                for i in 0..<page.numberOfCharacters {
+                    guard let selected = page.selection(for: NSRange(location: i, length: 1)),
+                          let c = selected.string, !c.isEmpty, c != "\n", c != "\r" else { continue }
+                    let b = selected.bounds(for: page)
                     guard !b.isEmpty, b.intersects(box) else { continue }
                     grid.glyphs.append(Glyph(x: b.minX-box.minX, y: box.maxY-b.midY, width: b.width, value: c))
                 }
+                #if SWIFT_PACKAGE
+                print("GRID size", text.length, page.numberOfCharacters, grid.glyphs.count, box)
+                #endif
                 return grid
             }
             pages.append(grid)
@@ -39,7 +42,7 @@ enum CollegePDF {
         }
     }
 
-    // Quartz draws into a bottom-up bitmap. Detect uninterrupted dark edges
+    // Map PDF coordinates to top-down bitmap rows. Detect continuous dark edges
     // separately in each direction, so merged cells keep their own row spans.
     private static func borders(_ page: CGPDFPage, _ box: CGRect) throws -> Grid {
         let scale = 5
@@ -52,8 +55,9 @@ enum CollegePDF {
         defer { withExtendedLifetime(ctx) {} }
         ctx.setFillColor(gray: 1, alpha: 1)
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-        ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-        ctx.translateBy(x: -box.minX, y: -box.minY)
+        ctx.setShouldAntialias(false)
+        ctx.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
+        ctx.translateBy(x: -box.minX, y: -box.maxY)
         ctx.drawPDFPage(page)
         ctx.flush()
         let pixels = data.assumingMemoryBound(to: UInt8.self)
@@ -63,13 +67,13 @@ enum CollegePDF {
         for y in 0..<h {
             var run = 0
             for x in 0..<w {
-                if pixels[y*w+x] < 150 {
+                if pixels[y*w+x] < 90 {
                     run += 1
                     spans[x] += 1
                     if spans[x] == scale * 12 { grid.columns.append(Double(x)/factor) }
                 } else {
                     if run >= scale * 12 {
-                        grid.lines.append((Double(x-run)/factor,Double(x)/factor,box.height - Double(y)/factor))
+                        grid.lines.append((Double(x-run)/factor,Double(x)/factor,Double(y)/factor))
                     }
                     run = 0
                     spans[x] = 0

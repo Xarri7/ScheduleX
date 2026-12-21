@@ -6,6 +6,7 @@ struct Library: Codable, Equatable {
     var profile = Profile(name: "Д 25К")
     var plans: [Profile: Semester] = [:]
     var tint = 0
+    var designs: [Int: Design]?
     var accent: Color { [Color.mint, .orange, .indigo, .pink][tint] }
     var schedule: Schedule { backup.schedule(profile) }
     static var shared: URL? {

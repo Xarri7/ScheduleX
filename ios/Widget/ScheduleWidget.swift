@@ -1,26 +1,43 @@
 import SwiftUI
 import WidgetKit
+import AppIntents
+
+enum Slot: String, AppEnum {
+    case first, second, third
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Вариант"
+    static var caseDisplayRepresentations: [Slot: DisplayRepresentation] = [
+        .first: "№ 1", .second: "№ 2", .third: "№ 3"
+    ]
+    var index: Int { self == .first ? 0 : self == .second ? 1 : 2 }
+}
+
+struct ChooseDesign: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Вариант из редактора"
+    @Parameter(title: "Вариант", default: .first) var slot: Slot
+}
 
 struct Entry: TimelineEntry {
     var date: Date
     var live: Live
     var profile: Profile
-    var accent: Color
+    var design: Design
 }
 
-struct Provider: TimelineProvider {
+struct Provider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry {
         let demo = Library.demo
-        return Entry(date: .now, live: demo.schedule.live(.now), profile: demo.profile, accent: demo.accent)
+        return Entry(date: .now, live: demo.schedule.live(.now), profile: demo.profile, design: Design())
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : entries().first!)
+    func snapshot(for configuration: ChooseDesign, in context: Context) async -> Entry {
+        context.isPreview ? placeholder(in: context) : entries(configuration.slot.index).first!
     }
 
-    private func entries() -> [Entry] {
+    private func entries(_ index: Int) -> [Entry] {
         let value = Library.shared == nil ? Library() : ((try? Library.load()) ?? Library())
-        let schedule = value.schedule
+        let design = value.designs?[index] ?? Design(palette: value.tint)
+        let profile = design.profile ?? value.profile
+        let schedule = value.backup.schedule(profile)
         let now = Date()
         let midnight = calendar.startOfDay(for: now.addingDays(1))
         var dates: Set<Date> = [now, midnight]
@@ -32,23 +49,22 @@ struct Provider: TimelineProvider {
             }
         }
         return dates.sorted().prefix(60).map {
-            Entry(date: $0, live: schedule.live($0), profile: value.profile, accent: value.accent)
+            Entry(date: $0, live: schedule.live($0), profile: profile, design: design)
         }
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        completion(Timeline(entries: entries(), policy: .atEnd))
+    func timeline(for configuration: ChooseDesign, in context: Context) async -> Timeline<Entry> {
+        Timeline(entries: entries(configuration.slot.index), policy: .atEnd)
     }
 }
 
 @main
 struct ScheduleWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "ScheduleX", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "ScheduleX", intent: ChooseDesign.self, provider: Provider()) { entry in
             WidgetContent(entry: entry)
                 .containerBackground(for: .widget) {
-                    LinearGradient(colors: [entry.accent.opacity(0.24), .clear],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Panel(design: entry.design)
                 }
         }
         .configurationDisplayName("ScheduleX")
@@ -61,28 +77,6 @@ struct WidgetContent: View {
     @Environment(\.widgetFamily) private var family
     let entry: Entry
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if family == .systemSmall {
-                Text(entry.live.label).font(.caption.bold()).foregroundStyle(entry.accent)
-                Text(entry.live.focus?.lesson.title ?? entry.profile.name).font(.headline).lineLimit(2)
-                if let bell = entry.live.bell {
-                    Text(bell.label).font(.caption)
-                    Text(timerInterval: entry.date...bell.time, countsDown: true).font(.title3.bold()).monospacedDigit()
-                }
-            } else {
-                BellView(live: entry.live, profile: entry.profile, accent: entry.accent)
-            }
-            if family == .systemLarge {
-                Divider()
-                ForEach(Array(entry.live.future.dropFirst().prefix(3).enumerated()), id: \.offset) { _, item in
-                    HStack {
-                        Text(item.start, format: .dateTime.weekday().hour().minute()).foregroundStyle(entry.accent)
-                        Text(item.lesson.title).lineLimit(1)
-                        Spacer()
-                        Text(item.lesson.room)
-                    }.font(.subheadline)
-                }
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        WidgetFace(design: entry.design, family: family, live: entry.live, profile: entry.profile)
     }
 }
