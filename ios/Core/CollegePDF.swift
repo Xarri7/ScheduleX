@@ -1,0 +1,72 @@
+#if canImport(PDFKit)
+import PDFKit
+import CoreGraphics
+
+enum CollegePDF {
+    static func read(_ data: Data) throws -> CollegeDraft {
+        guard data.count <= 20_000_000, let doc = PDFDocument(data: data), !doc.isEncrypted,
+              (1...20).contains(doc.pageCount) else { throw PDFIssue("Нужен открытый PDF до 20 МБ и 20 страниц.") }
+        var pages = [Grid]()
+        for n in 0..<doc.pageCount {
+            try Task.checkCancellation()
+            let grid = try autoreleasepool { () throws -> Grid in
+                guard let page = doc.page(at: n), page.rotation == 0, let ref = page.pageRef,
+                      let text = page.string as NSString?, (1...100000).contains(page.numberOfCharacters)
+                else { throw PDFIssue("Нужна страница без поворота с текстовым слоем.") }
+                let box = ref.getBoxRect(.mediaBox)
+                var grid = try borders(ref, box)
+                for i in 0..<min(text.length, page.numberOfCharacters) {
+                    let c = text.substring(with: NSRange(location: i, length: 1))
+                    if c == "\n" || c == "\r" { continue }
+                    let b = page.characterBounds(at: i)
+                    guard !b.isEmpty, b.intersects(box) else { continue }
+                    grid.glyphs.append(Glyph(x: b.minX-box.minX, y: box.maxY-b.midY, width: b.width, value: c))
+                }
+                return grid
+            }
+            pages.append(grid)
+        }
+        return try CollegeTable.parse(pages)
+    }
+
+    // Quartz draws into a bottom-up bitmap. Detect uninterrupted dark edges
+    // separately in each direction, so merged cells keep their own row spans.
+    private static func borders(_ page: CGPDFPage, _ box: CGRect) throws -> Grid {
+        let scale = 5
+        guard (1...1600).contains(box.width), (1...1600).contains(box.height),
+              box.width * box.height <= 1_200_000 else { throw PDFIssue("Слишком большой формат страницы.") }
+        let w = Int(ceil(box.width))*scale, h = Int(ceil(box.height))*scale
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+            bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+            let data = ctx.data else { throw PDFIssue("Не удалось прочитать сетку.") }
+        defer { withExtendedLifetime(ctx) {} }
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        ctx.translateBy(x: -box.minX, y: -box.minY)
+        ctx.drawPDFPage(page)
+        ctx.flush()
+        let pixels = data.assumingMemoryBound(to: UInt8.self)
+        var grid = Grid()
+        let factor = Double(scale)
+        var spans = [Int](repeating: 0, count: w)
+        for y in 0..<h {
+            var run = 0
+            for x in 0..<w {
+                if pixels[y*w+x] < 150 {
+                    run += 1
+                    spans[x] += 1
+                    if spans[x] == scale * 12 { grid.columns.append(Double(x)/factor) }
+                } else {
+                    if run >= scale * 12 {
+                        grid.lines.append((Double(x-run)/factor,Double(x)/factor,box.height - Double(y)/factor))
+                    }
+                    run = 0
+                    spans[x] = 0
+                }
+            }
+        }
+        return grid
+    }
+}
+#endif

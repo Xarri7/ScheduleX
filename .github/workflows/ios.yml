@@ -1,0 +1,40 @@
+name: iPhone simulator
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Swift and Apple PDFKit
+        id: tests
+        run: swift test
+      - name: Build app and widget
+        if: always()
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -eo pipefail
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project ScheduleX.xcodeproj -scheme ScheduleX -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" -configuration Debug CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/xcode.log" | grep -E '(error:|warning:|BUILD )' || { tail -60 "$RUNNER_TEMP/xcode.log"; exit 1; }
+      - name: Launch and capture iPhone
+        run: |
+          set -eu
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/ScheduleX.app"
+          xcrun simctl launch "$ID" com.xarri7.ScheduleX
+          sleep 6
+          xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/iPhone.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPhone
+          path: ${{ runner.temp }}/iPhone.png
+          retention-days: 3
