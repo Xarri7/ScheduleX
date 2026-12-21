@@ -25,24 +25,11 @@ enum CollegePDF {
                     if let last = grid.glyphs.last, last.value == c, abs(last.x-g.x) < 0.05, abs(last.y-g.y) < 0.05 { continue }
                     grid.glyphs.append(g)
                 }
-                #if SWIFT_PACKAGE
-                print("GRID size", text.length, page.numberOfCharacters, grid.glyphs.count, box)
-                #endif
                 return grid
             }
             pages.append(grid)
         }
-        do { return try CollegeTable.parse(pages) }
-        catch {
-            #if SWIFT_PACKAGE
-            for p in pages {
-                print("GRID", p.glyphs.count, p.lines.count, CollegeTable.cluster(p.columns).prefix(25))
-                print("LINES", CollegeTable.cluster(p.lines.map(\.y)).prefix(18))
-                print("TEXT", p.glyphs.sorted { $0.y < $1.y }.prefix(12))
-            }
-            #endif
-            throw error
-        }
+        return try CollegeTable.parse(pages)
     }
 
     // Map PDF coordinates to top-down bitmap rows. Detect continuous dark edges

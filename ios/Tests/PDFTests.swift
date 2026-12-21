@@ -15,6 +15,13 @@ final class PDFTests: XCTestCase {
         XCTAssertTrue(draft.warnings.contains { $0.contains("2026-11-26") })
         let other = Lesson(title: "Тест", group: "Д 25К", week: "2026-12-07")
         let b = try draft.merging(Backup(lessons: [other]), selected: ["Д 25К"])
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30)))
+        let schedule = b.schedule(Profile(name: "Д 25К"))
+        XCTAssertEqual(schedule.sessions(date).count, 4)
+        XCTAssertEqual(schedule.live(date.at(560)).bell?.time, date.at(585))
+        XCTAssertEqual(schedule.live(date.at(587)).bell?.time, date.at(590))
+        XCTAssertEqual(monday.dropFirst(4).first?.teacher, "Исаева Ə.Ү.")
+        XCTAssertTrue(b.lessons.contains { $0.day == 3 && $0.start == 955 && $0.title == "Классный час" })
         XCTAssertTrue(b.lessons.contains(other))
         XCTAssertThrowsError(try draft.merging(b, selected: ["Д 25К"]))
     }

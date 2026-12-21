@@ -9,6 +9,15 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+/.idea/
+/tools/pdf-audit/build/
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+*.ipa
+*.apk
 /captures
 .externalNativeBuild
 .cxx

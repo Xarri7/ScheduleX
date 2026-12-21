@@ -1,6 +1,11 @@
 name: iPhone simulator
 on:
   workflow_dispatch:
+    inputs:
+      tests_only:
+        description: Run Swift and PDFKit tests only
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -17,7 +22,7 @@ jobs:
         run: swift test
       - name: Build app and widget
         id: build
-        if: always()
+        if: always() && !inputs.tests_only
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
@@ -26,6 +31,7 @@ jobs:
           xcodegen generate
           xcodebuild -project ScheduleX.xcodeproj -scheme ScheduleX -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" -configuration Debug CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/xcode.log" | grep -E '(error:|warning:|BUILD )' || { tail -60 "$RUNNER_TEMP/xcode.log"; exit 1; }
       - name: Package unsigned device IPA
+        if: success() && !inputs.tests_only
         run: |
           set -eo pipefail
           xcodebuild -project ScheduleX.xcodeproj -scheme ScheduleX -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" -configuration Release CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/device.log" | grep -E '(error:|warning:|BUILD )' || { tail -60 "$RUNNER_TEMP/device.log"; exit 1; }
@@ -35,12 +41,13 @@ jobs:
           test -x Payload/ScheduleX.app/PlugIns/ScheduleWidget.appex/ScheduleWidget
           zip -qry ScheduleX-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
+        if: success() && !inputs.tests_only
         with:
           name: ScheduleX-unsigned
           path: ${{ runner.temp }}/ScheduleX-unsigned.ipa
           retention-days: 7
       - name: Launch and capture iPhone
-        if: success()
+        if: success() && !inputs.tests_only
         run: |
           set -eu
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
@@ -54,7 +61,7 @@ jobs:
           sleep 5
           xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/Studio.png"
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && !inputs.tests_only
         with:
           name: iPhone
           path: |
