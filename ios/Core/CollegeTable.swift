@@ -100,6 +100,8 @@ enum CollegeTable {
             let headers = cells.filter { group($0.value) != nil }
             #if SWIFT_PACKAGE
             print("CELLS", cells.prefix(6), headers.count)
+            print("GRID columns", xs)
+            print("GRID headers", cells.filter { $0.top < 60 }.map(\.value))
             #endif
             let blocks = cluster(headers.map(\.top))
             guard let first = blocks.first else { throw PDFIssue("Не найдены заголовки групп.") }

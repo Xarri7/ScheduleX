@@ -25,6 +25,20 @@ jobs:
           brew install xcodegen
           xcodegen generate
           xcodebuild -project ScheduleX.xcodeproj -scheme ScheduleX -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" -configuration Debug CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/xcode.log" | grep -E '(error:|warning:|BUILD )' || { tail -60 "$RUNNER_TEMP/xcode.log"; exit 1; }
+      - name: Package unsigned device IPA
+        run: |
+          set -eo pipefail
+          xcodebuild -project ScheduleX.xcodeproj -scheme ScheduleX -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" -configuration Release CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/device.log" | grep -E '(error:|warning:|BUILD )' || { tail -60 "$RUNNER_TEMP/device.log"; exit 1; }
+          cd "$RUNNER_TEMP"
+          mkdir Payload
+          ditto device/Build/Products/Release-iphoneos/ScheduleX.app Payload/ScheduleX.app
+          test -x Payload/ScheduleX.app/PlugIns/ScheduleWidget.appex/ScheduleWidget
+          zip -qry ScheduleX-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScheduleX-unsigned
+          path: ${{ runner.temp }}/ScheduleX-unsigned.ipa
+          retention-days: 7
       - name: Launch and capture iPhone
         if: success()
         run: |
@@ -35,9 +49,15 @@ jobs:
           xcrun simctl launch "$ID" com.xarri7.ScheduleX
           sleep 6
           xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/iPhone.png"
+          xcrun simctl terminate "$ID" com.xarri7.ScheduleX
+          xcrun simctl launch "$ID" com.xarri7.ScheduleX -showStudio
+          sleep 5
+          xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/Studio.png"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: iPhone
-          path: ${{ runner.temp }}/iPhone.png
+          path: |
+            ${{ runner.temp }}/iPhone.png
+            ${{ runner.temp }}/Studio.png
           retention-days: 3

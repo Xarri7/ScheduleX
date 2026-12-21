@@ -16,11 +16,14 @@ enum CollegePDF {
                 let box = ref.getBoxRect(.mediaBox)
                 var grid = try borders(ref, box)
                 for i in 0..<page.numberOfCharacters {
+                    guard i < text.length, ![10,13].contains(text.character(at: i)) else { continue }
                     guard let selected = page.selection(for: NSRange(location: i, length: 1)),
                           let c = selected.string, !c.isEmpty, c != "\n", c != "\r" else { continue }
                     let b = selected.bounds(for: page)
                     guard !b.isEmpty, b.intersects(box) else { continue }
-                    grid.glyphs.append(Glyph(x: b.minX-box.minX, y: box.maxY-b.midY, width: b.width, value: c))
+                    let g = Glyph(x: b.minX-box.minX, y: box.maxY-b.midY, width: b.width, value: c)
+                    if let last = grid.glyphs.last, last.value == c, abs(last.x-g.x) < 0.05, abs(last.y-g.y) < 0.05 { continue }
+                    grid.glyphs.append(g)
                 }
                 #if SWIFT_PACKAGE
                 print("GRID size", text.length, page.numberOfCharacters, grid.glyphs.count, box)
@@ -56,8 +59,8 @@ enum CollegePDF {
         ctx.setFillColor(gray: 1, alpha: 1)
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         ctx.setShouldAntialias(false)
-        ctx.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
-        ctx.translateBy(x: -box.minX, y: -box.maxY)
+        ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        ctx.translateBy(x: -box.minX, y: -box.minY)
         ctx.drawPDFPage(page)
         ctx.flush()
         let pixels = data.assumingMemoryBound(to: UInt8.self)

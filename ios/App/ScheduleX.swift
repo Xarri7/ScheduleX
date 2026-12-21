@@ -35,7 +35,11 @@ struct Dashboard: View {
     @State private var pending: Backup?
     @State private var error: String?
     @State private var query = ""
+    #if DEBUG
+    @State private var tab = ProcessInfo.processInfo.arguments.contains("-showStudio") ? 4 : 0
+    #else
     @State private var tab = 0
+    #endif
     @State private var followToday = true
     @Environment(\.scenePhase) private var phase
 
